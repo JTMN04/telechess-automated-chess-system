@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TeleChess — Online Player</title>
+<style>
+  :root {
+    --felt: #1f3d2e;
+    --felt-dark: #16291f;
+    --walnut: #5b3a29;
+    --cream: #ece3d3;
+    --square-light: #ead9b8;
+    --square-dark: #7a5a3a;
+    --accent: #c9a24b;
+    --text: #ece3d3;
+    --error: #c0563f;
+    --ok: #6f9a5c;
+    --square-size: 74px;
+    --coord-size: 26px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, var(--felt) 0%, var(--felt-dark) 75%);
+    color: var(--text);
+    font-family: 'Georgia', 'Iowan Old Style', serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 64px;
+  }
+  h1 {
+    font-weight: 400;
+    letter-spacing: 0.06em;
+    font-size: 1.7rem;
+    margin: 0 0 2px;
+  }
+  .subtitle {
+    font-size: 0.8rem;
+    color: var(--accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 22px;
+  }
+
+  /* --- Connection panel --- */
+  #connect-panel {
+    background: rgba(0,0,0,0.25);
+    border: 1px solid rgba(201,162,75,0.3);
+    border-radius: 6px;
+    padding: 20px;
+    width: 320px;
+    max-width: 90vw;
+  }
+  #connect-panel label {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--accent);
+    margin: 12px 0 4px;
+  }
+  #connect-panel input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.95rem;
+  }
+  #connect-panel button {
+    margin-top: 18px;
+    width: 100%;
+    padding: 10px;
+    background: var(--accent);
+    color: #241a0d;
+    border: none;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: bold;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+  }
+  #connect-panel button:hover { filter: brightness(1.1); }
+  #connect-hint {
+    font-size: 0.72rem;
+    color: rgba(236,227,211,0.55);
+    margin-top: 14px;
+    line-height: 1.5;
+  }
+
+  /* --- Game layout: board on the left, side panel on the right --- */
+  #game-area {
+    display: none;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 28px;
+  }
+
+  #board-block {
+    display: grid;
+    grid-template-columns: var(--coord-size) auto;
+    grid-template-rows: auto var(--coord-size);
+    grid-template-areas:
+      "ranks board"
+      "corner files";
+    width: fit-content;
+  }
+  #ranks {
+    grid-area: ranks;
+    display: flex;
+    flex-direction: column;
+  }
+  #ranks span, #files span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    font-size: 0.8rem;
+    opacity: 0.85;
+  }
+  #ranks span { height: var(--square-size); width: var(--coord-size); }
+  #files {
+    grid-area: files;
+    display: flex;
+  }
+  #files span { width: var(--square-size); height: var(--coord-size); }
+  #corner { grid-area: corner; }
+
+  #board {
+    grid-area: board;
+    display: grid;
+    grid-template-columns: repeat(8, var(--square-size));
+    grid-template-rows: repeat(8, var(--square-size));
+    border: 6px solid var(--walnut);
+    box-shadow: 0 14px 36px rgba(0,0,0,0.45);
+  }
+  .square {
+    width: var(--square-size); height: var(--square-size);
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--square-size) * 0.62);
+    cursor: pointer;
+    user-select: none;
+  }
+  .light { background: var(--square-light); }
+  .dark { background: var(--square-dark); }
+  .selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .square.locked { cursor: default; }
+  .white-piece { color: #f7f2e7; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+  .black-piece { color: #1a1512; text-shadow: 0 1px 1px rgba(255,255,255,0.15); }
+
+  /* --- Side panel: status + players + activity log --- */
+  #side-panel {
+    width: 260px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .panel-box {
+    background: rgba(0,0,0,0.25);
+    border: 1px solid rgba(201,162,75,0.3);
+    border-radius: 6px;
+    padding: 14px 16px;
+  }
+  .panel-box h2 {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+    font-weight: normal;
+  }
+  #status-bar {
+    font-size: 0.9rem;
+    line-height: 1.4;
+    min-height: 2.4em;
+  }
+  #status-bar.error { color: var(--error); }
+  #status-bar.ok { color: var(--ok); }
+
+  .player-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 0.88rem; }
+  .player-row .you-tag { color: var(--accent); font-size: 0.72rem; margin-left: 6px; }
+
+  #log-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #log {
+    overflow-y: auto;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    max-height: 260px;
+  }
+  #log div { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+</style>
+</head>
+<body>
+
+  <h1>TeleChess</h1>
+  <div class="subtitle">Online Player Client</div>
+
+  <!-- ============== CONNECTION SCREEN ============== -->
+  <div id="connect-panel">
+    <label for="server-url">Server address</label>
+    <input id="server-url" value="ws://localhost:8765" />
+
+    <label for="player-name">Your name</label>
+    <input id="player-name" placeholder="e.g. Justin" />
+
+    <button id="connect-btn" onclick="connectToServer()">Connect</button>
+    <div id="connect-hint">
+      Same PC as the server: use ws://localhost:8765.<br>
+      Different device on the same WiFi: use the server PC's LAN IP,
+      e.g. ws://192.168.1.42:8765.
+    </div>
+  </div>
+
+  <!-- ============== GAME SCREEN ============== -->
+  <div id="game-area">
+    <div id="board-block">
+      <div id="ranks"></div>
+      <div id="board"></div>
+      <div id="corner"></div>
+      <div id="files"></div>
+    </div>
+
+    <div id="side-panel">
+      <div class="panel-box">
+        <h2>Status</h2>
+        <div id="status-bar">Connecting...</div>
+      </div>
+
+      <div class="panel-box">
+        <h2>Players</h2>
+        <div class="player-row"><span>&#9812; White</span><span id="white-name">—</span></div>
+        <div class="player-row"><span>&#9818; Black</span><span id="black-name">—</span></div>
+      </div>
+
+      <div class="panel-box" id="log-box">
+        <h2>Activity</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+ * TeleChess web client — the "online player" side of the system.
+ *
+ * This page speaks the exact same JSON protocol the ESP32 firmware
+ * eventually will: it sends {"type":"join",...} once on connecting,
+ * then {"type":"move","move":"e2e4"} whenever the player clicks a
+ * from-square then a to-square. It never decides legality itself —
+ * it sends the attempt to the server and redraws whatever the server
+ * (the single source of truth) says happened. This is the same
+ * "validate centrally, broadcast to everyone" flow the physical board
+ * and any other connected device go through.
+ */
+
+let ws = null;
+let myColor = null;      // "white" | "black" | "spectator" — assigned by server
+let currentTurn = "white";
+let currentFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+let selectedSquare = null;
+let boardGrid = null;    // 8x8 array parsed from FEN, row 0 = rank 8
+let gameOver = false;
+let audioContext = null;
+
+const FILES = ["a","b","c","d","e","f","g","h"];
+
+const PIECE_GLYPHS = {
+  K: "\u2654", Q: "\u2655", R: "\u2656", B: "\u2657", N: "\u2658", P: "\u2659",
+  k: "\u265A", q: "\u265B", r: "\u265C", b: "\u265D", n: "\u265E", p: "\u265F",
+};
+
+/* ---- Coordinate labels (static — board orientation never flips) ---- */
+function buildCoordLabels() {
+  const ranksEl = document.getElementById("ranks");
+  const filesEl = document.getElementById("files");
+  for (let rank = 8; rank >= 1; rank--) {
+    const s = document.createElement("span");
+    s.textContent = rank;
+    ranksEl.appendChild(s);
+  }
+  for (const file of FILES) {
+    const s = document.createElement("span");
+    s.textContent = file;
+    filesEl.appendChild(s);
+  }
+}
+buildCoordLabels();
+
+/* ---- Connection ---- */
+function connectToServer() {
+  const url = document.getElementById("server-url").value.trim();
+  const name = document.getElementById("player-name").value.trim() || "Player";
+
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ type: "join", name: name, kind: "online" }));
+    document.getElementById("connect-panel").style.display = "none";
+    document.getElementById("game-area").style.display = "flex";
+  };
+
+  ws.onclose = () => setStatus("Disconnected from server.", "error");
+
+  ws.onerror = () => setStatus(
+    "Could not reach the server. Check the address and that telechess_server.py is running.",
+    "error"
+  );
+
+  ws.onmessage = (event) => handleServerMessage(JSON.parse(event.data));
+}
+
+function handleServerMessage(data) {
+  if (data.type === "welcome") {
+    myColor = data.color;
+    setStatus(`Connected. You are playing as ${describeColor(myColor)}.`, "ok");
+    render(data);
+  } else if (data.type === "players_update") {
+    render(data);
+  } else if (data.type === "update") {
+    render(data);
+    if (data.status === "legal") {
+      logLine(`${data.by} played ${data.move} — validated by server \u2713`);
+      if (data.game_over) {
+        playCheckmateSound();
+      } else if (data.in_check) {
+        playCheckSound();
+      } else {
+        playMoveSound();
+      }
+      setStatus(turnMessage(data), "ok");
+    } else if (data.status === "illegal") {
+      logLine(`${data.by} tried ${data.move} — rejected (illegal)`);
+      setStatus(`Illegal move: ${data.reason}`, "error");
+    } else if (data.status === "error") {
+      setStatus(data.reason, "error");
+    }
+    if (data.game_over) setStatus(`Game over — ${data.result}`, "ok");
+  }
+}
+
+function describeColor(color) {
+  if (color === "spectator") return "a spectator (watching only)";
+  return color;
+}
+
+function turnMessage(data) {
+  if (data.game_over) return `Game over — ${data.result}`;
+  const whoseTurn = data.turn === myColor ? "Your move." : `Waiting on ${data.turn}.`;
+  if (data.in_check) return `${capitalize(data.turn)} is in check. ${whoseTurn}`;
+  return whoseTurn;
+}
+
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+function setStatus(text, kind) {
+  const bar = document.getElementById("status-bar");
+  bar.textContent = text;
+  bar.className = kind || "";
+}
+
+function logLine(text) {
+  const log = document.getElementById("log");
+  const line = document.createElement("div");
+  line.textContent = text;
+  log.prepend(line);
+}
+
+/* ---- Rendering ---- */
+function render(data) {
+  if (data.fen) {
+    currentFen = data.fen;
+    boardGrid = fenToGrid(currentFen);
+  }
+  if (data.turn) currentTurn = data.turn;
+  if (typeof data.game_over === "boolean") gameOver = data.game_over;
+  if (data.players) {
+    document.getElementById("white-name").textContent =
+      data.players.white ? `${data.players.white} (${data.players.white_kind})${myColor === "white" ? " — you" : ""}` : "— waiting —";
+    document.getElementById("black-name").textContent =
+      data.players.black ? `${data.players.black} (${data.players.black_kind})${myColor === "black" ? " — you" : ""}` : "— waiting —";
+  }
+  drawBoard();
+}
+
+function fenToGrid(fen) {
+  const placement = fen.split(" ")[0];
+  const rows = placement.split("/");
+  return rows.map(row => {
+    const cells = [];
+    for (const ch of row) {
+      if (/[1-8]/.test(ch)) {
+        for (let i = 0; i < parseInt(ch, 10); i++) cells.push(null);
+      } else {
+        cells.push(ch);
+      }
+    }
+    return cells;
+  });
+}
+
+function squareName(row, col) {
+  const rank = 8 - row;
+  return FILES[col] + rank;
+}
+
+function drawBoard() {
+  const boardEl = document.getElementById("board");
+  boardEl.innerHTML = "";
+  if (!boardGrid) return;
+
+  // It's only ever OUR turn to click-move if we hold a colour AND the
+  // server's last-known state says that colour is to move right now.
+  const myTurnNow = !gameOver && (myColor === "white" || myColor === "black") && currentTurn === myColor;
+
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const sq = document.createElement("div");
+      const name = squareName(row, col);
+      const isLight = (row + col) % 2 === 0;
+      sq.className = "square " + (isLight ? "light" : "dark") + (myTurnNow ? "" : " locked");
+      if (name === selectedSquare) sq.classList.add("selected");
+
+      const piece = boardGrid[row][col];
+      if (piece) {
+        sq.textContent = PIECE_GLYPHS[piece];
+        sq.classList.add(piece === piece.toUpperCase() ? "white-piece" : "black-piece");
+      }
+
+      if (myTurnNow) sq.onclick = () => onSquareClick(name);
+      boardEl.appendChild(sq);
+    }
+  }
+}
+
+function onSquareClick(name) {
+  // Client-side turn lock: this only runs when drawBoard() attached a
+  // click handler, i.e. it's genuinely this player's turn. The server
+  // still re-checks everything independently — this is just so the UI
+  // never lets you attempt an out-of-turn click in the first place.
+  if (!selectedSquare) {
+    selectedSquare = name;
+    drawBoard();
+    return;
+  }
+
+  if (selectedSquare === name) {
+    selectedSquare = null;
+    drawBoard();
+    return;
+  }
+
+  const from = selectedSquare;
+  const to = name;
+  selectedSquare = null;
+
+  let uci = from + to;
+  const fromRow = 8 - parseInt(from[1], 10);
+  const fromCol = FILES.indexOf(from[0]);
+  const movingPiece = boardGrid[fromRow][fromCol];
+  const landingRank = to[1];
+  if (movingPiece === "P" && landingRank === "8") uci += "q";
+  if (movingPiece === "p" && landingRank === "1") uci += "q";
+
+  ws.send(JSON.stringify({ type: "move", move: uci }));
+  drawBoard();
+}
+
+/* ---- Audio ---- */
+function getAudioContext() {
+  if (!audioContext) {
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  if (audioContext.state === "suspended") {
+    audioContext.resume();
+  }
+
+  return audioContext;
+}
+
+function playMoveSound() {
+  const audio = getAudioContext();
+
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+
+  oscillator.frequency.value = 600;
+  oscillator.type = "sine";
+
+  gain.gain.setValueAtTime(0.08, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(
+    0.001,
+    audio.currentTime + 0.12
+  );
+
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+
+  oscillator.start();
+  oscillator.stop(audio.currentTime + 0.12);
+}
+
+function playCheckSound() {
+  const audio = getAudioContext();
+
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(700, audio.currentTime);
+  oscillator.frequency.setValueAtTime(900, audio.currentTime + 0.12);
+
+  gain.gain.setValueAtTime(0.1, audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(
+    0.001,
+    audio.currentTime + 0.25
+  );
+
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+
+  oscillator.start();
+  oscillator.stop(audio.currentTime + 0.25);
+}
+
+function playCheckmateSound() {
+  const audio = getAudioContext();
+
+  const notes = [500, 650, 850];
+
+  notes.forEach((frequency, index) => {
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+
+    const start = audio.currentTime + index * 0.16;
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+
+    gain.gain.setValueAtTime(0.1, start);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      start + 0.14
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+
+    oscillator.start(start);
+    oscillator.stop(start + 0.14);
+  });
+}
+
+boardGrid = fenToGrid(currentFen);
+</script>
+</body>
+</html>
